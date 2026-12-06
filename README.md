@@ -2,9 +2,27 @@
 
 Dépôt de développement de RAMASSEDEBRIS.CA.
 
-> **État réel (14 octobre 2026)** : ce dépôt contenait initialement uniquement ce titre. Une installation WordPress/WooCommerce existante est connue séparément, mais **son code n'est pas présent dans ce dépôt**. La présente livraison ajoute une extension indépendante; elle ne remplace **pas** le site existant ni les outils d'exploitation non exportés.
+> **État au 2026-12-05 (Taktak)** : **aucun WordPress**. Le site et le formulaire de demande sont une app autonome **Node 22 + PostgreSQL**, déployée sur **Coolify** (MongoDB interdit). Code dans `app/`, mise en ligne dans docs/COOLIFY.md, blocages dans docs/BLOCAGES.md. **Production non encore déployée.**
 
-## Module disponible : demandes de ramassage
+## App (`app/`)
+
+- Page publique en français : services, formulaire de demande, téléphone, politique de confidentialité.
+- Formulaire : CSRF lié au cookie, pot de miel, refus (sans troncature) des champs invalides, répétés ou trop longs, limite de 5 demandes par IP par heure (empreinte HMAC, jamais l'IP en clair), date souhaitée non contractuelle.
+- Admin `/admin` (opérateur unique, HTTP Basic + scrypt, blocage après 10 échecs) : liste, recherche, filtres, statuts avec historique, suppression confirmée et journalisée, export JSON et effacement par courriel vérifié.
+- Alerte SMTP sans coordonnées client; un échec est visible dans l'admin.
+- Purge automatique des dossiers terminés depuis 180 jours.
+- `/healthz` : vérifie PostgreSQL et expose version + commit.
+
+Vérifier en local (PostgreSQL jetable dont le nom contient « test ») :
+
+    cd app && npm ci
+    TEST_DATABASE_URL=postgres://user@127.0.0.1:5432/rdb_test npm test
+
+---
+
+## Archive : plugin WordPress 0.5.2 (abandonné, D-019)
+
+### Module (archivé) : demandes de ramassage
 
 Le répertoire plugin/ramassedebris-service contient une extension WordPress autonome qui propose :
 

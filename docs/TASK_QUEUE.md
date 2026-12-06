@@ -1,5 +1,20 @@
 # TASK QUEUE — 2026-10-15
 
+## FILE ACTUELLE — 2026-12-05 (Taktak)
+
+| Priorité | Travail | État / condition de sortie |
+| --- | --- | --- |
+| P0 | App Node + PostgreSQL sans WordPress (`app/`) | Fait : code, tests 30/30, CI; PR à fusionner après CI verte |
+| P0 | Créer PostgreSQL + app sur Coolify (docs/COOLIFY.md §1–3) | Bloqué B1 (accès Coolify) |
+| P0 | Preuve LIVE de bout en bout (§5) et SHA consigné | Bloqué B1–B4 |
+| P1 | DNS ramassedebris.ca → Coolify | Bloqué B2 (accord Matt) |
+| P1 | SMTP des alertes + identifiant admin | Bloqué B3, B4 (Matt) |
+| P2 | Admin via pont d'identité TAKATAK-V1 | Décision Matt (B5, D-020) |
+| — | Tâches WordPress ci-dessous | Sans objet (D-019) — historique seulement |
+
+---
+
+
 | Priorité | Travail | État / condition de sortie |
 | --- | --- | --- |
 | P0 | Récupérer les sources originales WordPress/WooCommerce | Bloqué par l'absence d'export; aucun code source trouvé dans les autres dépôts GitHub; issue #1 |

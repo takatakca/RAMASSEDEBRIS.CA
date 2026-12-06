@@ -1,3 +1,5 @@
+> **OBSOLÈTE depuis 2026-12-05 (D-019, Taktak)** : filière WordPress abandonnée, workflow SSH retiré. Voir docs/COOLIFY.md.
+
 # Déploiement sécurisé — RAMASSEDEBRIS.CA
 
 ## Contexte
