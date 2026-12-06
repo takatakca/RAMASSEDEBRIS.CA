@@ -60,3 +60,15 @@ Le formulaire confirme uniquement l'enregistrement de la demande, pas la récept
 ## D-018 — Essais HTTP sur WordPress jetable (2026-10-16)
 
 La CI exécute les requêtes HTTP contre un serveur PHP local et un WordPress/MySQL temporaires; le script interdit explicitement les chemins hors du répertoire CI. Ces essais incluent l'endpoint AJAX de nonce, le vrai POST et l'enregistrement privé. Ils ne prouvent pas la compatibilité de la production historique avec cache, Wordfence, WooCommerce ou SMTP.
+
+## D-019 — Aucun WordPress : app Node + PostgreSQL sur Coolify (2026-12-05, Taktak)
+
+Règles de Matt transmises par Taktak : aucun WordPress, MongoDB interdit, PostgreSQL sur Coolify seulement, LIVE seulement. Les issues #1–#3 de la filière WordPress ont été fermées « not planned » le 2026-11-29. Le formulaire de demande est donc porté dans `app/` (Node 22, `pg`, `nodemailer`, sans framework) avec les mêmes règles que le plugin 0.5.2 (D-005, D-007, D-008, D-016, D-017). Le dossier `plugin/` est **archivé** (lecture seule, conservé comme référence des règles); le workflow de déploiement SSH WordPress est retiré. Le workflow de validation du plugin reste en place tant que le dossier existe.
+
+## D-020 — Accès admin : opérateur unique, en attendant le pont TAKATAK (2026-12-05, Taktak)
+
+L'admin est protégé par HTTP Basic sur HTTPS : un identifiant et une empreinte scrypt fournis par variables Coolify, blocage après 10 échecs par IP sur 15 min, CSRF lié au cookie sur chaque action, `noindex`, `no-store`. Ce n'est **pas** un système de comptes : aucun compte client, aucune inscription. L'identité TAKATAK reste l'autorité (D-003); brancher l'admin sur le pont TAKATAK-V1 est une décision de Matt (BLOCAGES B5). Sans configuration, `/admin` répond 503.
+
+## D-021 — LIVE seulement : tests sur base jetable, jamais d'environnement public de test (2026-12-05, Taktak)
+
+Les essais tournent contre un PostgreSQL jetable (local ou service CI) dont le nom doit contenir « test » ou « ci »; le test refuse toute autre base. Aucune préproduction publique ni donnée client fictive en ligne. La seule mise en ligne prévue est la production `ramassedebris.ca`, vérifiée selon docs/COOLIFY.md §5.

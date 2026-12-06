@@ -1,5 +1,15 @@
 # PROJECT STATUS — 2026-10-15
 
+## ÉTAT ACTUEL — 2026-12-05 (Taktak) — lire ceci d'abord
+
+- **Filière WordPress abandonnée** (règle « aucun WordPress », issues #1–#3 fermées le 2026-11-29). Le plugin `plugin/` est archivé; l'historique ci-dessous le concerne.
+- **Nouvelle base** : `app/` — Node 22 + PostgreSQL (Coolify), mêmes règles métier que le plugin 0.5.2. Tests 30/30 sur PostgreSQL réel jetable; CI `app.yml` (tests + image Docker + /healthz).
+- **Production : NON déployée.** Bloqueurs B1–B6 dans docs/BLOCAGES.md (accès Coolify, DNS, SMTP, identifiant admin, pont TAKATAK, preuve LIVE).
+- **Projet complet : NON** tant que la preuve LIVE de docs/COOLIFY.md §5 n'est pas consignée.
+
+---
+
+
 ## Source de vérité
 Repository : takatakca/RAMASSEDEBRIS.CA; branche : main. Avant les changements du 14 octobre, seul README.md existait. Le code de l'installation historique WordPress/WooCommerce et de l'ancien Operations Center n'est toujours pas dans le dépôt.
 
