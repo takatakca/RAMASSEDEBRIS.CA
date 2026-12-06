@@ -18,12 +18,16 @@ Aucun achat · aucun envoi externe sans le oui de Matt, item par item · LIVE se
 5. CI `.github/workflows/app.yml` : npm audit, tests sur service PostgreSQL 16, build Docker + démarrage + `/healthz` + `/admin` 503. Workflow SSH WordPress retiré (D-019).
 6. Notes : D-019/D-020/D-021, docs/COOLIFY.md, docs/BLOCAGES.md, README, AGENTS.md, STATUS, TASK_QUEUE.
 
+## CI de la PR #5
+
+Commit f5fd758 : « App Node + PostgreSQL (Coolify) » run 47606155733 **SUCCESS** (npm audit, tests 30/30 sur PostgreSQL 16, build Docker + démarrage + /healthz db ok + /admin 503) ; « Validate and package WordPress extension » run 47606155593 SUCCESS (plugin archivé inchangé). **Fusion dans `main` : non faite**, refusée à l'agent (BLOCAGES B0) — geste de Matt.
+
 ## Non fait / bloqué (voir docs/BLOCAGES.md)
 
 Pas de mise en ligne : aucun accès Coolify ni DNS dans cette session (B1, B2), SMTP et identifiant admin à fournir par Matt (B3, B4), pont d'identité TAKATAK à décider (B5). **Production : rien de déployé, rien de prétendu.**
 
 ## Prochaine action exacte
 
-1. Lire le résultat CI de la PR; corriger jusqu'au vert.
+1. Matt fusionne la PR #5 (B0); vérifier la CI `app.yml` sur `main`.
 2. Dès que Matt donne l'accès Coolify : docs/COOLIFY.md §1–3, puis §5 (preuve LIVE) et consigner SHA + heure ici.
 3. DNS seulement après l'accord explicite de Matt (B2).
