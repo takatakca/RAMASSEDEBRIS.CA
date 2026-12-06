@@ -1,0 +1,53 @@
+name: App Node + PostgreSQL (Coolify)
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/app.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rdb
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: rdb_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U rdb -d rdb_ci"
+          --health-interval=5s --health-timeout=5s --health-retries=12
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Unit + HTTP tests on real PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgres://rdb:ci-only-password@127.0.0.1:5432/rdb_ci
+        run: npm test
+      - name: Docker image builds and boots (healthz)
+        run: |
+          set -euo pipefail
+          docker build -t rdb-app:ci .
+          docker run -d --name rdb --network host \
+            -e DATABASE_URL=postgres://rdb:ci-only-password@127.0.0.1:5432/rdb_ci \
+            -e RDB_SECRET=ci-only-secret-0123456789abcdef0123456789 \
+            -e PUBLIC_URL=http://127.0.0.1:3000 -e PORT=3000 -e SOURCE_COMMIT=${{ github.sha }} \
+            rdb-app:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/healthz | grep '"db":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin)" = 503
+          docker logs rdb
