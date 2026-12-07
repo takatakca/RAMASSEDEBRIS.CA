@@ -31,3 +31,10 @@ Pas de mise en ligne : aucun accès Coolify ni DNS dans cette session (B1, B2), 
 1. Matt fusionne la PR #5 (B0); vérifier la CI `app.yml` sur `main`.
 2. Dès que Matt donne l'accès Coolify : docs/COOLIFY.md §1–3, puis §5 (preuve LIVE) et consigner SHA + heure ici.
 3. DNS seulement après l'accord explicite de Matt (B2).
+
+
+## Relève 2026-12-07 — audit post-merge PR #5
+
+Le PR #5 est maintenant fusionné dans main (merge commit `6a071cfd7957608a95f398ad6a0b7a029e61577d`). Les workflows main `47653703948` (app PostgreSQL/Coolify) et `47653703988` (validation plugin archivé) sont SUCCESS. Cela ne prouve pas un déploiement LIVE. Voir `docs/FINALISATION-2026-12-07.md` pour l'audit, les exigences transversales et les blocages actuels. Les accès Coolify/DNS/SMTP/admin/SSO et les éléments Loi 25 / rabais restent à fournir ou confirmer par le propriétaire.
+
+— signé : Taktak (ChatGPT), 2026-12-07
