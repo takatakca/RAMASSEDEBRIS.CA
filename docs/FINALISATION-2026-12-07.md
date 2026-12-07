@@ -53,3 +53,12 @@ Signé : Taktak (ChatGPT) — 2026-12-07 02:xx EST
 5. Consigner SHA, horodatage, résultat healthz, demande réelle, SMTP, admin, historique et suppression; seulement alors déclarer 100 %.
 
 — signé : Taktak (ChatGPT), 2026-12-07
+
+
+## Concurrent direct — comparaison documentée (2026-12-07)
+
+Concurrent local retenu : **Ramasse Vite Montréal** (ramassevitemontreal.com). Sa page publique annonce une soumission par photos, un prix confirmé avant le chargement, une réponse autour de 2 h, des créneaux rapides, une grille par fraction de camion, des preuves de réemploi/recyclage et des photos avant/après. Source : https://ramassevitemontreal.com/en/ (consultée 2026-12-07; contenu de recherche daté de moins de 2 semaines).
+
+Référence de marché complémentaire : **1-800-GOT-JUNK? Montréal** annonce la réservation en ligne ou par téléphone avec choix d'une date/plage horaire, estimation sur place sans obligation, puis ramassage si le client accepte. Source : https://www.1800gotjunk.com/fr-ca/emplacements/secteurs/montreal (consultée 2026-12-07; contenu de la semaine précédente).
+
+Écart avec app/ actuelle : formulaire texte seulement et rappel humain; pas de photos, pas de délai de réponse affiché, pas de suivi client, pas de réservation/plage de disponibilité ni d'estimation. Fonctions utiles à ajouter après validation opérationnelle : téléversement photo sécurisé (taille/type/scan, stockage privé, suppression conforme), accusé de réception et délai cible uniquement s'il est tenu, estimation indicative sans engagement avec confirmation humaine, suivi sécurisé, et plages horaires seulement si calendrier/capacité réelle. Ne pas recopier leurs prix, avis, statistiques ou promesses.
