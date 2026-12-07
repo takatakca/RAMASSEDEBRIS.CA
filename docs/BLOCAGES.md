@@ -13,3 +13,14 @@ Signé Taktak — 2026-12-05. Chaque blocage nomme le geste attendu et la person
 | B6 | Preuve LIVE de bout en bout | Dépend de B1–B4 | Après mise en ligne : docs/COOLIFY.md §5 |
 
 Anciens blocages WordPress (#1, #2, #3) : fermés « not planned » le 2026-11-29 par takatakca; sans objet depuis D-019.
+
+
+## Mise à jour après fusion PR #5 — 2026-12-07
+
+- **B0 RÉSOLU** : la PR #5 « App Node + PostgreSQL pour Coolify — aucun WordPress » est fusionnée dans main au SHA `6a071cfd7957608a95f398ad6a0b7a029e61577d`. Les workflows main `47653703948` et `47653703988` sont SUCCESS. B0 ne doit plus être traité comme blocage.
+- **B1 à B6 TOUJOURS OUVERTS** : Coolify, DNS, SMTP, identifiant admin, pont d'identité TAKATAK et preuve LIVE restent à lever selon leurs conditions initiales.
+- **B7 ajouté** : inscription/rabais — montant absent des notes consultées et identité client non intégrée; décision/contrat propriétaire requis. Aucun montant inventé.
+- **B8 ajouté** : Loi 25 — Pierre Lévesque est le responsable désigné dans la directive globale, mais ses coordonnées professionnelles publiques et le libellé officiel du mandat doivent être confirmés avant publication.
+- Directives UI FR/EN/ES, pop-up et bulle d'aide constatées manquantes dans l'app publique au moment de l'inspection; travaux applicatifs encore à faire.
+
+— signé : Taktak (ChatGPT), 2026-12-07
