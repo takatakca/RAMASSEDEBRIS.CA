@@ -54,6 +54,8 @@ Le PR #5 est maintenant fusionné dans main (merge commit `6a071cfd7957608a95f39
 
 **Vérifié :** `npm test` 42/42 sur PostgreSQL 16 réel jetable (17 unitaires, 25 HTTP), relancé le 2026-12-10; `npm audit` 0 vulnérabilité; serveur réel démarré (`/healthz` db ok, v1.1.0); captures 1280 px et 390 px dans les 3 langues : bulle masquée quand le bouton d'envoi est dessous, pop-up ouvert une seule fois, 0 erreur console.
 
+**CI PR #7 (commit 7bbade4) :** « App Node + PostgreSQL (Coolify) » run 48582684741 SUCCESS — npm audit, tests 42/42 sur service PostgreSQL 16, image Docker construite et démarrée, `/healthz` `{"db":"ok","version":"1.1.0"}` ; « Validate and package WordPress extension » run 48582684924 SUCCESS.
+
 **Non fait / reste :** B1–B9 (docs/BLOCAGES.md). Rien de fusionné, rien de déployé, aucun DNS, aucun secret posé.
 
 **Prochaine action exacte :** Matt relit et fusionne la PR #7; puis docs/COOLIFY.md §1–3 bis et la preuve §5.
