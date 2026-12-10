@@ -39,6 +39,16 @@ Les migrations SQL s'appliquent seules au démarrage (verrou consultatif, idempo
 
 Sans admin configuré, `/admin` répond 503 (échoue fermé). Sans SMTP, chaque demande est enregistrée et marquée « Alerte SMTP non envoyée » dans l'admin.
 
+## 3 bis. Variables ajoutées le 2026-12-10 (toutes facultatives)
+
+| Variable | Effet si absente | Valeur |
+| --- | --- | --- |
+| `RDB_PRIVACY_CONTACT` | la politique publie ramassedebris.ca@gmail.com · 514 825-2825 | contact direct confirmé du responsable Loi 25 (B8) |
+| `RDB_PRIVACY_OFFICER` | « Pierre Lévesque » | ne changer que sur décision de Matt |
+| `RDB_SIGNUP_OFFER_FR`, `RDB_SIGNUP_OFFER_EN`, `RDB_SIGNUP_OFFER_ES` | **aucun pop-up**, `/inscription` 404 | texte d'offre fourni par Matt, dans les 3 langues (B7) |
+
+La migration `002_langues_loi25_photos.sql` s'applique seule au démarrage (vérifiée en local sur une base déjà en 001).
+
 ## 4. DNS
 
 `ramassedebris.ca` répond aujourd'hui une page Apache 403 (constat KLEAN 2026-10-29). Avant de pointer le domaine vers le serveur Coolify, confirmer où est la zone DNS (cPanel bolonca ou Mochahost) et **ne rien changer à l'aveugle** : décision et geste de Matt.
@@ -48,8 +58,9 @@ Sans admin configuré, `/admin` répond 503 (échoue fermé). Sans SMTP, chaque 
 1. `curl -fsS https://ramassedebris.ca/healthz` → `"db":"ok"` et `"commit"` = SHA de `main`.
 2. Envoyer une vraie demande depuis un téléphone → message « Merci ! ».
 3. `/admin` (identifiants) → la demande apparaît, alerte SMTP non signalée en échec; changer le statut → historique.
-4. Supprimer cette demande de vérification depuis sa fiche (case de confirmation) → journal de suppression.
-5. Consigner SHA, heure et résultats dans docs/AGENT_HANDOFF.md.
+4. Refaire 2 en anglais et en espagnol (`?lang=en`, `?lang=es`) avec une photo; vérifier la photo dans la fiche admin. Envoyer une demande Loi 25 depuis `/confidentialite` et la marquer traitée dans `/admin/droits`.
+5. Supprimer ces demandes de vérification depuis sa fiche (case de confirmation) → journal de suppression.
+6. Consigner SHA, heure et résultats dans docs/AGENT_HANDOFF.md.
 
 ## Retour arrière
 

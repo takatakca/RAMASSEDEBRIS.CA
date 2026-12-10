@@ -12,6 +12,10 @@ Dépôt de développement de RAMASSEDEBRIS.CA.
 - Alerte SMTP sans coordonnées client; un échec est visible dans l'admin.
 - Purge automatique des dossiers terminés depuis 180 jours.
 - `/healthz` : vérifie PostgreSQL et expose version + commit.
+- **FR/EN/ES** : langue du navigateur par défaut, sélecteur partout, choix mémorisé.
+- **Loi 25** : politique trilingue (responsable : Pierre Lévesque), formulaire de demande d'accès / rectification / suppression / retrait, suivi admin avec échéance de 30 jours, témoins essentiels seulement.
+- **Photos facultatives** (3 au plus), métadonnées GPS retirées, visibles par l'admin seulement.
+- **Bulle d'aide** discrète; **pop-up d'inscription** désactivé tant qu'aucune offre n'est fournie (aucun rabais inventé).
 
 Vérifier en local (PostgreSQL jetable dont le nom contient « test ») :
 

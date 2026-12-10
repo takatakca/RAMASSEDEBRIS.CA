@@ -2,11 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import * as repo from './repo.js';
-import { prepareValues, validate, todayIn, isEmail, STATUSES } from './validation.js';
+import { prepareValues, validate, todayIn, isEmail, cleanLine, cleanText, STATUSES } from './validation.js';
 import {
   CSRF_COOKIE, newCsrfId, makeCsrfToken, checkCsrfToken, hashIp, verifyPassword,
   safeEqualText, parseCookies, FailureLimiter,
 } from './security.js';
+import { readForm, FormError } from './forms.js';
+import { sanitizeImage, MAX_PHOTOS } from './images.js';
+import { LANGS, LANG_COOKIE, T, resolveLang } from './i18n.js';
 import * as views from './views.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -15,8 +18,9 @@ const STATIC = {
   '/static/form.js': ['form.js', 'text/javascript; charset=utf-8'],
   '/robots.txt': ['robots.txt', 'text/plain; charset=utf-8'],
 };
-const MAX_BODY = 16 * 1024;
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
+const SIGNED_COOKIE = 'rdb_inscrit';
+const PRIVACY_KINDS = ['acces', 'rectification', 'suppression', 'retrait'];
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -36,7 +40,7 @@ class HttpError extends Error {
 }
 
 /**
- * Crée le gestionnaire HTTP. Dépendances injectées pour les tests :
+ * Gestionnaire HTTP. Dépendances injectées pour les tests :
  * pool PostgreSQL, configuration, notificateur SMTP, horloge.
  */
 export function createApp({ pool, config, notifier, now = () => new Date() }) {
@@ -58,31 +62,26 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
   const html = (res, status, body, headers = {}) => send(res, status, body, {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers,
   });
-  const redirect = (res, location) => send(res, 303, '', { Location: location, 'Cache-Control': 'no-store' });
+  const redirect = (res, location, headers = {}) => send(res, 303, '', { Location: location, 'Cache-Control': 'no-store', ...headers });
+
+  const cookieAttrs = (maxAge) => ['Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`, ...(config.production ? ['Secure'] : [])].join('; ');
 
   function csrfCookie(req) {
     const existing = parseCookies(req.headers.cookie)[CSRF_COOKIE];
     if (existing && /^[A-Za-z0-9_-]{20,40}$/.test(existing)) return { id: existing, header: null };
     const id = newCsrfId();
-    const attrs = ['Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=86400'];
-    if (config.production) attrs.push('Secure');
-    return { id, header: `${CSRF_COOKIE}=${id}; ${attrs.join('; ')}` };
+    return { id, header: `${CSRF_COOKIE}=${id}; ${cookieAttrs(86400)}` };
   }
 
-  async function readForm(req) {
-    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    if (type !== 'application/x-www-form-urlencoded') throw new HttpError(415, 'Type de contenu non pris en charge.');
-    const declared = Number(req.headers['content-length'] || 0);
-    if (declared > MAX_BODY) throw new HttpError(413, 'Requête trop volumineuse.');
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > MAX_BODY) throw new HttpError(413, 'Requête trop volumineuse.');
-      chunks.push(chunk);
-    }
-    return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  /** Langue : ?lang= (mémorisée 1 an) > cookie > navigateur > français. */
+  function language(req, url) {
+    const asked = url ? url.searchParams.get('lang') : null;
+    if (LANGS.includes(asked)) return { lang: asked, header: `${LANG_COOKIE}=${asked}; ${cookieAttrs(31536000)}` };
+    return { lang: resolveLang(parseCookies(req.headers.cookie)[LANG_COOKIE], req.headers['accept-language']), header: null };
   }
+
+  const csrfOk = (req, purpose, token) => typeof token === 'string'
+    && checkCsrfToken(config.secret, parseCookies(req.headers.cookie)[CSRF_COOKIE], purpose, token, now().getTime());
 
   async function serveStatic(res, pathname) {
     const [file, type] = STATIC[pathname];
@@ -90,50 +89,143 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     send(res, 200, staticCache.get(file), { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' });
   }
 
+  const one = (params, key) => {
+    const all = params.getAll(key);
+    return all.length === 1 ? all[0] : null;
+  };
+
   // ---------- public ----------
 
   async function home(req, res, url) {
     const c = csrfCookie(req);
-    const token = makeCsrfToken(config.secret, c.id, 'demande', now().getTime());
-    const result = url.searchParams.get('resultat') || '';
-    const body = views.homePage({ csrf: token, result, today: todayIn(config.timezone, now()) });
-    html(res, 200, body, c.header ? { 'Set-Cookie': c.header } : {});
+    const l = language(req, url);
+    const ts = now().getTime();
+    const body = views.homePage({
+      lang: l.lang,
+      csrf: makeCsrfToken(config.secret, c.id, 'demande', ts),
+      signupCsrf: makeCsrfToken(config.secret, c.id, 'inscription', ts),
+      result: url.searchParams.get('resultat') || '',
+      today: todayIn(config.timezone, now()),
+      offer: config.signupOffer,
+      signedUp: parseCookies(req.headers.cookie)[SIGNED_COOKIE] === '1',
+    });
+    html(res, 200, body, { 'Set-Cookie': [c.header, l.header].filter(Boolean), Vary: 'Cookie, Accept-Language' });
   }
 
   async function submit(req, res) {
     const back = (code) => redirect(res, `/?resultat=${code}#demande`);
-    let params;
+    let form;
     try {
-      params = await readForm(req);
+      form = await readForm(req, { allowFiles: true });
     } catch (err) {
-      if (err.status === 413) return back('invalid');
+      if (err instanceof FormError) {
+        if (err.status === 415) throw new HttpError(415, 'Type de contenu non pris en charge.');
+        return back(err.code === 'photo' ? 'photo' : 'invalid');
+      }
       throw err;
     }
-    const cookieId = parseCookies(req.headers.cookie)[CSRF_COOKIE];
-    const tokens = params.getAll('rdb_csrf');
-    if (tokens.length !== 1 || !checkCsrfToken(config.secret, cookieId, 'demande', tokens[0], now().getTime())) {
-      return back('expired');
-    }
+    const { params, files } = form;
+    if (!csrfOk(req, 'demande', one(params, 'rdb_csrf'))) return back('expired');
     if (params.get('rdb_website')) return back('sent'); // pot de miel : réponse neutre
     const ipHash = hashIp(config.secret, clientIp(req));
-    if (await repo.countRecentAttempts(pool, ipHash) >= config.rateLimitPerHour) return back('limited');
+    if (await repo.countRecentAttempts(pool, ipHash, 'demande') >= config.rateLimitPerHour) return back('limited');
 
     const values = prepareValues(params);
     const consent = params.getAll('rdb_consent');
     const ok = consent.length === 1 && consent[0] === '1';
     if (!values || !validate(values, ok, todayIn(config.timezone, now()))) return back('invalid');
 
+    if (files.some((f) => f.field !== 'rdb_photos') || files.length > MAX_PHOTOS) return back('photo');
+    const photos = [];
+    for (const f of files) {
+      if (f.truncated) return back('photo');
+      const img = sanitizeImage(f.buffer);
+      if (!img) return back('photo');
+      photos.push(img);
+    }
+    const lang = LANGS.includes(params.get('rdb_lang')) ? params.get('rdb_lang') : 'fr';
+
     let id;
     try {
-      id = await repo.insertRequest(pool, values);
+      id = await repo.insertRequest(pool, values, photos, lang);
     } catch (err) {
       console.error('insertion échouée', err.code || err.message);
       return back('error');
     }
-    await repo.recordAttempt(pool, ipHash);
+    await repo.recordAttempt(pool, ipHash, 'demande');
     const sent = await notifier.notifyNewRequest(id);
     await repo.setNotificationSent(pool, id, sent);
     return back('sent');
+  }
+
+  async function privacy(req, res, url) {
+    const c = csrfCookie(req);
+    const l = language(req, url);
+    const body = views.privacyPage({
+      lang: l.lang,
+      csrf: makeCsrfToken(config.secret, c.id, 'droits', now().getTime()),
+      officer: config.privacyOfficer,
+      contact: config.privacyContact,
+      result: url.searchParams.get('resultat') || '',
+    });
+    html(res, 200, body, { 'Set-Cookie': [c.header, l.header].filter(Boolean), Vary: 'Cookie, Accept-Language' });
+  }
+
+  async function privacySubmit(req, res) {
+    const back = (code) => redirect(res, `/confidentialite?resultat=${code}#droits`);
+    let params;
+    try {
+      ({ params } = await readForm(req));
+    } catch (err) {
+      if (err instanceof FormError && err.status !== 415) return back('invalid');
+      throw new HttpError(415, 'Type de contenu non pris en charge.');
+    }
+    if (!csrfOk(req, 'droits', one(params, 'csrf'))) return back('expired');
+    if (params.get('website')) return back('droits');
+    const ipHash = hashIp(config.secret, clientIp(req));
+    if (await repo.countRecentAttempts(pool, ipHash, 'droits') >= config.rateLimitPerHour) return back('limited');
+    const raw = { name: one(params, 'name'), contact: one(params, 'contact'), kind: one(params, 'kind'), details: one(params, 'details') ?? '' };
+    if ([raw.name, raw.contact, raw.kind].some((v) => v === null) || raw.details === null) return back('invalid');
+    const r = {
+      name: cleanLine(raw.name), contact: cleanLine(raw.contact).toLowerCase(), kind: raw.kind,
+      details: cleanText(raw.details), lang: LANGS.includes(params.get('lang')) ? params.get('lang') : 'fr',
+    };
+    const contactOk = isEmail(r.contact) || /^[0-9+().\s-]{7,30}$/.test(r.contact);
+    if (r.name.length < 2 || r.name.length > 100 || !contactOk || !PRIVACY_KINDS.includes(r.kind) || [...r.details].length > 1000) {
+      return back('invalid');
+    }
+    let id;
+    try {
+      id = await repo.insertPrivacyRequest(pool, r);
+    } catch (err) {
+      console.error('demande de droits échouée', err.code || err.message);
+      return back('error');
+    }
+    await repo.recordAttempt(pool, ipHash, 'droits');
+    await repo.setPrivacyNotificationSent(pool, id, await notifier.notifyPrivacyRequest(id));
+    return back('droits');
+  }
+
+  async function signup(req, res) {
+    if (!config.signupOffer) throw new HttpError(404, 'Page introuvable.');
+    const back = (code, headers) => redirect(res, `/?resultat=${code}#demande`, headers);
+    let params;
+    try {
+      ({ params } = await readForm(req));
+    } catch (err) {
+      if (err instanceof FormError && err.status !== 415) return back('invalid');
+      throw new HttpError(415, 'Type de contenu non pris en charge.');
+    }
+    if (!csrfOk(req, 'inscription', one(params, 'csrf'))) return back('expired');
+    if (params.get('website')) return back('inscrit');
+    const ipHash = hashIp(config.secret, clientIp(req));
+    if (await repo.countRecentAttempts(pool, ipHash, 'inscription') >= config.rateLimitPerHour) return back('limited');
+    const email = (one(params, 'email') || '').trim().toLowerCase();
+    if (!isEmail(email) || one(params, 'consent') !== '1') return back('invalid');
+    const lang = LANGS.includes(params.get('lang')) ? params.get('lang') : 'fr';
+    await repo.insertSignup(pool, email, lang);
+    await repo.recordAttempt(pool, ipHash, 'inscription');
+    return back('inscrit', { 'Set-Cookie': `${SIGNED_COOKIE}=1; ${cookieAttrs(31536000)}` });
   }
 
   async function health(res) {
@@ -180,49 +272,63 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     return null;
   }
 
-  function adminToken(req) {
-    const c = csrfCookie(req);
-    return { token: makeCsrfToken(config.secret, c.id, 'admin', now().getTime()), header: c.header };
-  }
-
-  function adminCsrfOk(req, params) {
-    const tokens = params.getAll('csrf');
-    return tokens.length === 1 && checkCsrfToken(config.secret, parseCookies(req.headers.cookie)[CSRF_COOKIE], 'admin', tokens[0], now().getTime());
-  }
-
-  const NOTICES = {
-    statut: 'Statut mis à jour.',
-    supprime: 'Dossier supprimé définitivement.',
-  };
+  const NOTICES = { supprime: 'Dossier supprimé définitivement.' };
 
   async function admin(req, res, url, user) {
     const p = url.pathname;
-    const a = adminToken(req);
-    const cookieHeader = a.header ? { 'Set-Cookie': a.header } : {};
+    const c = csrfCookie(req);
+    const token = makeCsrfToken(config.secret, c.id, 'admin', now().getTime());
+    const cookieHeader = c.header ? { 'Set-Cookie': c.header } : {};
 
     if (req.method === 'GET' && (p === '/admin' || p === '/admin/')) {
-      const status = url.searchParams.get('statut') || '';
+      const raw = url.searchParams.get('statut') || '';
+      const status = Object.hasOwn(STATUSES, raw) ? raw : '';
       const search = (url.searchParams.get('q') || '').trim().slice(0, 100);
       const page = Number.parseInt(url.searchParams.get('page') || '1', 10) || 1;
-      const list = await repo.listRequests(pool, { status: Object.hasOwn(STATUSES, status) ? status : '', search, page });
-      return html(res, 200, views.adminListPage({ list, status: Object.hasOwn(STATUSES, status) ? status : '', search, notice: NOTICES[url.searchParams.get('ok')] }), cookieHeader);
+      const list = await repo.listRequests(pool, { status, search, page });
+      const pendingRights = (await repo.listPrivacyRequests(pool)).filter((r) => r.status === 'recue').length;
+      return html(res, 200, views.adminListPage({ list, status, search, notice: NOTICES[url.searchParams.get('ok')], pendingRights }), cookieHeader);
     }
 
     const detail = /^\/admin\/demandes\/(\d{1,18})$/.exec(p);
     if (req.method === 'GET' && detail) {
       const r = await repo.getRequest(pool, detail[1]);
       if (!r) return html(res, 404, views.simplePage('Introuvable', 'Cette demande n’existe pas ou a été supprimée.'));
-      return html(res, 200, views.adminDetailPage({ req: r, csrf: a.token }), cookieHeader);
+      return html(res, 200, views.adminDetailPage({ req: r, csrf: token }), cookieHeader);
+    }
+
+    const photo = /^\/admin\/photos\/(\d{1,18})$/.exec(p);
+    if (req.method === 'GET' && photo) {
+      const ph = await repo.getPhoto(pool, photo[1]);
+      if (!ph) throw new HttpError(404, 'Photo introuvable.');
+      return send(res, 200, ph.bytes, {
+        'Content-Type': ph.mime, 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox",
+      });
+    }
+
+    if (req.method === 'GET' && p === '/admin/droits') {
+      return html(res, 200, views.adminRightsPage({ rows: await repo.listPrivacyRequests(pool), csrf: token, signups: await repo.countSignups(pool) }), cookieHeader);
     }
 
     if (req.method === 'GET' && p === '/admin/confidentialite') {
-      const ok = url.searchParams.get('efface');
-      return html(res, 200, views.adminPrivacyPage({ csrf: a.token, notice: ok !== null ? `${Number(ok) || 0} dossier(s) effacé(s).` : '' }), cookieHeader);
+      const d = url.searchParams.get('efface');
+      const s = url.searchParams.get('inscriptions');
+      return html(res, 200, views.adminPrivacyPage({
+        csrf: token,
+        notice: d !== null ? `${Number(d) || 0} demande(s) et ${Number(s) || 0} inscription(s) effacée(s).` : '',
+      }), cookieHeader);
     }
 
     if (req.method !== 'POST') throw new HttpError(404, 'Page introuvable.');
-    const params = await readForm(req);
-    if (!adminCsrfOk(req, params)) throw new HttpError(403, 'Jeton de sécurité expiré : rechargez la page.');
+    let params;
+    try {
+      ({ params } = await readForm(req));
+    } catch (err) {
+      if (err instanceof FormError) throw new HttpError(err.status, 'Formulaire refusé.');
+      throw err;
+    }
+    if (!csrfOk(req, 'admin', one(params, 'csrf'))) throw new HttpError(403, 'Jeton de sécurité expiré : rechargez la page.');
 
     const statusAction = /^\/admin\/demandes\/(\d{1,18})\/statut$/.exec(p);
     if (statusAction) {
@@ -237,22 +343,27 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
       if (!ids.length) throw new HttpError(404, 'Demande introuvable.');
       return redirect(res, '/admin?ok=supprime');
     }
+    const handled = /^\/admin\/droits\/(\d{1,18})\/traitee$/.exec(p);
+    if (handled) {
+      if (!await repo.markPrivacyHandled(pool, handled[1], user)) throw new HttpError(400, 'Demande introuvable ou déjà traitée.');
+      return redirect(res, '/admin/droits');
+    }
     if (p === '/admin/confidentialite/export' || p === '/admin/confidentialite/effacer') {
       const email = (params.get('email') || '').trim().toLowerCase();
       if (!isEmail(email)) {
-        return html(res, 400, views.adminPrivacyPage({ csrf: a.token, error: 'Courriel invalide.' }), cookieHeader);
+        return html(res, 400, views.adminPrivacyPage({ csrf: token, error: 'Courriel invalide.' }), cookieHeader);
       }
       if (p.endsWith('/export')) {
-        const rows = await repo.exportByEmail(pool, email);
-        return send(res, 200, JSON.stringify({ groupe: 'Demandes de ramassage', courriel: email, demandes: rows }, null, 2), {
+        const data = await repo.exportByEmail(pool, email);
+        return send(res, 200, JSON.stringify({ responsable: config.privacyOfficer, courriel: email, ...data }, null, 2), {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Disposition': 'attachment; filename="ramassedebris-export.json"',
           'Cache-Control': 'no-store',
         });
       }
       if (params.get('confirm') !== '1') throw new HttpError(400, 'Confirmation requise.');
-      const ids = await repo.eraseByEmail(pool, email, user);
-      return redirect(res, `/admin/confidentialite?efface=${ids.length}`);
+      const n = await repo.eraseByEmail(pool, email, user);
+      return redirect(res, `/admin/confidentialite?efface=${n.demandes}&inscriptions=${n.inscriptions}`);
     }
     throw new HttpError(404, 'Page introuvable.');
   }
@@ -260,16 +371,19 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
   // ---------- routeur ----------
 
   return async function handler(req, res) {
+    let lang = 'fr';
     try {
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
+      lang = language(req, null).lang;
       if (req.method === 'GET' && STATIC[p]) return await serveStatic(res, p);
       if (p === '/healthz') return await health(res);
       if (req.method === 'GET' && p === '/') return await home(req, res, url);
-      if (req.method === 'GET' && p === '/confidentialite') return html(res, 200, views.privacyPage(), { 'Cache-Control': 'public, max-age=600' });
-      if (p === '/demande') {
+      if (req.method === 'GET' && p === '/confidentialite') return await privacy(req, res, url);
+      const posts = { '/demande': submit, '/confidentialite/demande': privacySubmit, '/inscription': signup };
+      if (posts[p]) {
         if (req.method !== 'POST') throw new HttpError(405, 'Méthode non autorisée.');
-        return await submit(req, res);
+        return await posts[p](req, res);
       }
       if (p === '/admin' || p.startsWith('/admin/')) {
         const user = await adminUser(req, res);
@@ -279,12 +393,13 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
       throw new HttpError(404, 'Page introuvable.');
     } catch (err) {
       if (res.headersSent) return res.destroy();
+      const t = T[lang];
       if (err instanceof HttpError) {
-        return html(res, err.status, views.simplePage(err.status === 404 ? 'Page introuvable' : 'Requête refusée', err.message),
+        return html(res, err.status, views.simplePage(err.status === 404 ? t.notFound : t.refused, err.message, lang),
           err.status === 405 ? { Allow: 'POST' } : {});
       }
       console.error('erreur serveur', err.code || '', err.message);
-      return html(res, 500, views.simplePage('Erreur', 'Une erreur est survenue. Vous pouvez nous téléphoner au 514 825-2825.'));
+      return html(res, 500, views.simplePage(t.errorTitle, t.errorBody, lang));
     }
   };
 }
