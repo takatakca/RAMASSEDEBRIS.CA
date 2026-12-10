@@ -1,6 +1,16 @@
 # TASK QUEUE — 2026-10-15
 
-## FILE ACTUELLE — 2026-12-05 (Taktak)
+## FILE ACTUELLE — 2026-12-10 (Taktak)
+
+| Priorité | Travail | État |
+| --- | --- | --- |
+| P0 | Langues FR/EN/ES, Loi 25 (politique + droits), bulle d'aide, pop-up sans offre, photos | FAIT sur la branche, tests 42/42 — PR #7 à fusionner par Matt (B9) |
+| P0 | Coolify + preuve LIVE | Bloqué B1–B4, B6 |
+| P1 | DNS | Bloqué B2 |
+| P1 | Offre d'inscription ; contact direct du responsable Loi 25 | B7, B8 (Matt) |
+| P2 | Pont d'identité TAKATAK | B5 |
+
+## FILE PRÉCÉDENTE — 2026-12-05 (Taktak)
 
 | Priorité | Travail | État / condition de sortie |
 | --- | --- | --- |

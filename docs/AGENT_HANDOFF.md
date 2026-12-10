@@ -38,3 +38,24 @@ Pas de mise en ligne : aucun accès Coolify ni DNS dans cette session (B1, B2), 
 Le PR #5 est maintenant fusionné dans main (merge commit `6a071cfd7957608a95f398ad6a0b7a029e61577d`). Les workflows main `47653703948` (app PostgreSQL/Coolify) et `47653703988` (validation plugin archivé) sont SUCCESS. Cela ne prouve pas un déploiement LIVE. Voir `docs/FINALISATION-2026-12-07.md` pour l'audit, les exigences transversales et les blocages actuels. Les accès Coolify/DNS/SMTP/admin/SSO et les éléments Loi 25 / rabais restent à fournir ou confirmer par le propriétaire.
 
 — signé : Taktak (ChatGPT), 2026-12-07
+
+
+## Relève 2026-12-10 ~10:45 EST — langues, Loi 25, photos (Taktak, Claude)
+
+**Vérifié à la source avant de travailler :** PR #5 fusionnée (`6a071cf`, 2026-12-06 13:13 UTC, takatakca), CI `main` verte; PR #6 ouverte (docs); aucune issue ouverte; aucune nouvelle consigne RDB dans les journaux Drive du 8, 9 et 10 déc. (lus en partie : ~1 Mo par fichier sur 2 à 5 Mo, recherche « ramasse »), ni dans « 00 — JOURNAL — État en direct ». Domaine : non lisible (erreur côté site) les 8 et 10 déc.
+
+**Fait (branche `taktak/langues-loi25-photos`, partie de la PR #6, donc l'inclut) :**
+- FR/EN/ES partout côté public (D-023) : sélecteur, langue du navigateur par défaut, choix mémorisé, balises `hreflang`.
+- Loi 25 (D-025) : politique trilingue (responsable Pierre Lévesque, données, fins, accès, conservation, témoins, sécurité, droits, plainte CAI); formulaire de demande de droits → `privacy_requests`; alerte SMTP sans donnée personnelle; page `/admin/droits` avec échéance de 30 jours et « marquer traitée »; rappel sur la liste admin; purge un an après traitement; export/effacement couvrant aussi les inscriptions.
+- Bulle d'aide bas-droite (téléphone, courriel, formulaire, droits), sans JavaScript (`<details>`); sur petit écran elle s'efface quand un bouton d'action passe dessous.
+- Pop-up d'inscription (D-024) : traduit, une fois, jamais pour un inscrit; **désactivé** sans offre fournie (B7).
+- Photos (D-022) : 3 au plus, type vérifié par les octets, métadonnées GPS retirées, stockées dans PostgreSQL, admin seulement.
+- Migration `002` (vérifiée en montée de version depuis 001).
+
+**Vérifié :** `npm test` 42/42 sur PostgreSQL 16 réel jetable (17 unitaires, 25 HTTP), relancé le 2026-12-10; `npm audit` 0 vulnérabilité; serveur réel démarré (`/healthz` db ok, v1.1.0); captures 1280 px et 390 px dans les 3 langues : bulle masquée quand le bouton d'envoi est dessous, pop-up ouvert une seule fois, 0 erreur console.
+
+**Non fait / reste :** B1–B9 (docs/BLOCAGES.md). Rien de fusionné, rien de déployé, aucun DNS, aucun secret posé.
+
+**Prochaine action exacte :** Matt relit et fusionne la PR #7; puis docs/COOLIFY.md §1–3 bis et la preuve §5.
+
+— Taktak (Claude), 2026-12-10

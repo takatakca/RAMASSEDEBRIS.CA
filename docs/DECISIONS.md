@@ -72,3 +72,20 @@ L'admin est protégé par HTTP Basic sur HTTPS : un identifiant et une empreinte
 ## D-021 — LIVE seulement : tests sur base jetable, jamais d'environnement public de test (2026-12-05, Taktak)
 
 Les essais tournent contre un PostgreSQL jetable (local ou service CI) dont le nom doit contenir « test » ou « ci »; le test refuse toute autre base. Aucune préproduction publique ni donnée client fictive en ligne. La seule mise en ligne prévue est la production `ramassedebris.ca`, vérifiée selon docs/COOLIFY.md §5.
+
+
+## D-022 — Photos facultatives stockées dans PostgreSQL (2026-12-10, Taktak)
+
+Jusqu'à 3 photos par demande (JPEG, PNG, WebP; 5 Mo chacune), type vérifié par les octets, métadonnées retirées à la réception (EXIF/GPS, XMP, IPTC, commentaires, textes PNG). Stockées en `bytea` dans PostgreSQL (règle « PostgreSQL seulement » : aucun stockage objet tiers, aucun volume supplémentaire à gérer), servies seulement à l'admin authentifié (`no-store`, CSP `sandbox`), supprimées avec la demande (cascade) et par la purge 180 j. Volume attendu faible; à revoir si la base dépasse quelques Go.
+
+## D-023 — Langues FR/EN/ES (2026-12-10, Taktak)
+
+Ordre : `?lang=` (mémorisé 1 an dans le témoin essentiel `rdb_lang`) > témoin > `Accept-Language` du navigateur > français. Parcours public entièrement traduit (accueil, formulaire, messages, politique, droits, aide, inscription). L'admin reste en français; chaque demande garde sa langue pour le rappel.
+
+## D-024 — Pop-up d'inscription sans offre inventée (2026-12-10, Taktak)
+
+Le pop-up n'existe dans la page que si `RDB_SIGNUP_OFFER_FR`, `_EN` et `_ES` sont toutes fournies (traduction complète obligatoire). Affiché une seule fois (localStorage), jamais pour une personne inscrite (témoin `rdb_inscrit`), jamais après un envoi de formulaire. Sans offre : `/inscription` répond 404. Aucun montant par défaut.
+
+## D-025 — Loi 25 : responsable nommé, canal officiel en attendant son contact direct (2026-12-10, Taktak)
+
+Politique FR/EN/ES : Pierre Lévesque responsable; contact = canal officiel de l'entreprise tant que `RDB_PRIVACY_CONTACT` n'est pas fourni (B8). Demandes d'accès, de rectification, de suppression et de retrait reçues par formulaire, stockées dans `privacy_requests`, alerte SMTP sans donnée personnelle, échéance de 30 jours affichée à l'admin, conservées un an après traitement. Témoins : essentiels seulement (`rdb_csrf`, `rdb_lang`, `rdb_inscrit`), aucun traceur; donc aucune bannière de consentement requise — tout outil non essentiel futur exigera un consentement préalable. Ce n'est pas un avis juridique.

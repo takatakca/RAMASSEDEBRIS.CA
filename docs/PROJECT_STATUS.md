@@ -1,5 +1,13 @@
 # PROJECT STATUS — 2026-10-15
 
+## ÉTAT — 2026-12-10 (Taktak)
+
+- PR #5 fusionnée (`6a071cf`, 2026-12-06), CI `main` verte. Production : **non déployée** (B1–B6).
+- PR #7 (à fusionner) : FR/EN/ES, Loi 25 (Pierre Lévesque, demandes de droits), bulle d'aide, pop-up désactivé sans offre, photos; tests 42/42.
+- Domaine `ramassedebris.ca` : non lisible les 8 et 10 déc.
+
+---
+
 ## ÉTAT ACTUEL — 2026-12-05 (Taktak) — lire ceci d'abord
 
 - **Filière WordPress abandonnée** (règle « aucun WordPress », issues #1–#3 fermées le 2026-11-29). Le plugin `plugin/` est archivé; l'historique ci-dessous le concerne.

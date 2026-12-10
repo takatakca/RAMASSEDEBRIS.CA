@@ -9,6 +9,7 @@ import { createNotifier } from '../src/mailer.js';
 import { hashPassword } from '../src/security.js';
 import { loadConfig } from '../src/config.js';
 import { purgeExpired } from '../src/repo.js';
+import { jpegWithExif, pngWithText } from './fixtures.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 if (!DB) throw new Error('TEST_DATABASE_URL requis (PostgreSQL jetable).');
@@ -20,7 +21,7 @@ const NOW = new Date('2026-12-05T15:00:00Z');
 let ipCounter = 0;
 const nextIp = () => `203.0.113.${++ipCounter}`;
 
-async function startApp(overrides = {}) {
+async function startApp(overrides = {}, port = 0) {
   const config = {
     ...loadConfig({ DATABASE_URL: DB, RDB_SECRET: 't'.repeat(40), PUBLIC_URL: 'https://ramassedebris.test', RDB_TRUST_PROXY: '1' }),
     admin: { user: 'matt', passwordHash: await hashPassword(ADMIN_PASS) },
@@ -35,7 +36,7 @@ async function startApp(overrides = {}) {
   };
   const notifier = createNotifier({ from: 'site@ramassedebris.test', to: 'equipe@ramassedebris.test' }, config.publicUrl, transport);
   const srv = http.createServer(createApp({ pool, config, notifier, now: () => NOW }));
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  await new Promise((r) => srv.listen(port, '127.0.0.1', r));
   return { srv, url: `http://127.0.0.1:${srv.address().port}` };
 }
 
@@ -284,7 +285,7 @@ test('admin : export puis effacement par courriel vérifié', async () => {
   assert.equal(res.status, 400);
   res = await post('/admin/confidentialite/effacer', { csrf: p.csrf, email: 'acces@exemple.ca', confirm: '1' }, { cookie: p.cookie, ip: p.ip, auth: ADMIN });
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/admin/confidentialite?efface=2');
+  assert.equal(res.headers.get('location'), '/admin/confidentialite?efface=2&inscriptions=0');
   assert.equal((await pool.query("SELECT 1 FROM pickup_requests WHERE email = 'acces@exemple.ca'")).rowCount, 0);
   assert.equal((await pool.query("SELECT 1 FROM deletion_log WHERE reason = 'effacement_courriel'")).rowCount, 2);
 });
@@ -306,4 +307,196 @@ test('contraintes PostgreSQL : la base refuse un statut ou service hors liste', 
   await assert.rejects(pool.query(
     "INSERT INTO pickup_requests (name, phone, city, service, volume, details, consent_at, status) VALUES ('Ab','5145550101','Ville','piscine','petit','dix caractères',now(),'nouveau')",
   ));
+});
+
+// ---------- langues, Loi 25, photos, inscription, aide ----------
+
+
+test('langue : navigateur par défaut, ?lang mémorisé, cookie prioritaire', async () => {
+  let res = await fetch(baseUrl + '/', { headers: { 'Accept-Language': 'es-MX,es;q=0.9' } });
+  let body = await res.text();
+  assert.match(body, /<html lang="es">/);
+  assert.match(body, /Solicite su recogida/);
+  assert.match(body, /hreflang="en"/);
+  res = await fetch(baseUrl + '/?lang=en', { headers: { 'Accept-Language': 'es' } });
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith('rdb_lang=en'));
+  assert.match(cookie, /Max-Age=31536000/);
+  assert.match(await res.text(), /Request your pickup/);
+  res = await fetch(baseUrl + '/confidentialite', { headers: { 'Accept-Language': 'es', Cookie: 'rdb_lang=en' } });
+  body = await res.text();
+  assert.match(body, /<html lang="en-CA">/);
+  assert.match(body, /Privacy policy/);
+  res = await fetch(baseUrl + '/', { headers: { 'Accept-Language': 'de' } });
+  assert.match(await res.text(), /Demandez votre ramassage/);
+});
+
+test('Loi 25 : responsable nommé et droits décrits dans les 3 langues, aucun traceur', async () => {
+  for (const [lang, word] of [['fr', 'Responsable de la protection'], ['en', 'Person in charge'], ['es', 'Responsable de la protección']]) {
+    const body = await (await fetch(baseUrl + '/confidentialite?lang=' + lang)).text();
+    assert.match(body, /Pierre Lévesque/);
+    assert.ok(body.includes(word), lang);
+    assert.match(body, /cai\.gouv\.qc\.ca/);
+    assert.match(body, /action="\/confidentialite\/demande"/);
+    assert.doesNotMatch(body, /googletagmanager|google-analytics|facebook\.net|gtag\(/);
+  }
+});
+
+test('aide : bulle présente sur les pages publiques, absente de l’admin', async () => {
+  for (const path of ['/?lang=fr', '/?lang=en', '/?lang=es', '/confidentialite']) {
+    assert.match(await (await fetch(baseUrl + path)).text(), /class="help" id="rdb-help"/);
+  }
+  const admin = await (await fetch(baseUrl + '/admin', { headers: { Authorization: ADMIN, 'X-Forwarded-For': nextIp() } })).text();
+  assert.doesNotMatch(admin, /rdb-help/);
+});
+
+async function openPrivacy(ip) {
+  const res = await fetch(baseUrl + '/confidentialite', { headers: { 'X-Forwarded-For': ip } });
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith('rdb_csrf=')).split(';')[0];
+  const token = /name="csrf" value="([^"]+)"/.exec(await res.text())[1];
+  return { cookie, token };
+}
+
+test('droits : demande publique enregistrée, alerte sans donnée personnelle, suivi admin', async () => {
+  outbox.length = 0;
+  const ip = nextIp();
+  const { cookie, token } = await openPrivacy(ip);
+  let res = await post('/confidentialite/demande', { csrf: token, name: 'Rita Droits', contact: 'rita@exemple.ca', kind: 'pirate', lang: 'es' }, { cookie, ip });
+  assert.equal(res.headers.get('location'), '/confidentialite?resultat=invalid#droits');
+  res = await post('/confidentialite/demande', { csrf: token, name: 'Rita Droits', contact: 'Rita@Exemple.ca', kind: 'acces', details: 'Copie de mes données', lang: 'es' }, { cookie, ip });
+  assert.equal(res.headers.get('location'), '/confidentialite?resultat=droits#droits');
+  const row = (await pool.query("SELECT * FROM privacy_requests WHERE name = 'Rita Droits'")).rows[0];
+  assert.equal(row.kind, 'acces');
+  assert.equal(row.lang, 'es');
+  assert.equal(row.contact, 'rita@exemple.ca');
+  assert.equal(row.notification_sent, true);
+  assert.equal(outbox.length, 1);
+  assert.match(outbox[0].subject, /Loi 25/);
+  assert.ok(!JSON.stringify(outbox[0]).includes('Rita') && !JSON.stringify(outbox[0]).includes('exemple.ca'));
+  const page = await (await fetch(baseUrl + '/confidentialite?resultat=droits&lang=es')).text();
+  assert.match(page, /30 días/);
+
+  const list = await adminPage('/admin');
+  assert.match(list.body, /demande\(s\) Loi 25 à traiter/);
+  const d = await adminPage('/admin/droits');
+  assert.match(d.body, /Rita Droits/);
+  assert.match(d.body, /Échéance/);
+  res = await post(`/admin/droits/${row.id}/traitee`, { csrf: d.csrf }, { cookie: d.cookie, ip: d.ip, auth: ADMIN });
+  assert.equal(res.status, 303);
+  const after = (await pool.query('SELECT status, handled_by FROM privacy_requests WHERE id = $1', [row.id])).rows[0];
+  assert.deepEqual(after, { status: 'traitee', handled_by: 'matt' });
+  res = await post(`/admin/droits/${row.id}/traitee`, { csrf: d.csrf }, { cookie: d.cookie, ip: d.ip, auth: ADMIN });
+  assert.equal(res.status, 400);
+
+  await pool.query("UPDATE privacy_requests SET handled_at = now() - interval '366 days' WHERE id = $1", [row.id]);
+  await purgeExpired(pool, 180);
+  assert.equal((await pool.query('SELECT 1 FROM privacy_requests WHERE id = $1', [row.id])).rowCount, 0);
+  assert.equal((await pool.query("SELECT 1 FROM deletion_log WHERE subject = 'droits' AND reason = 'retention_droits_365j'")).rowCount, 1);
+});
+
+async function multipartSubmit(fields, photos, ip = nextIp()) {
+  const { cookie, token } = await openForm(ip);
+  const fd = new FormData();
+  fd.append('rdb_csrf', token);
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  for (const [name, buf, type] of photos) fd.append('rdb_photos', new Blob([buf], { type }), name);
+  return fetch(baseUrl + '/demande', { method: 'POST', body: fd, headers: { Cookie: cookie, 'X-Forwarded-For': ip }, redirect: 'manual' });
+}
+
+test('photos : enregistrées sans métadonnées, visibles seulement par l’admin', async () => {
+  const res = await multipartSubmit({ ...valid(), rdb_name: 'Fanny Photos', rdb_lang: 'en' }, [
+    ['divan.jpg', jpegWithExif(), 'image/jpeg'],
+    ['frigo.png', pngWithText(), 'image/png'],
+  ]);
+  assert.equal(res.headers.get('location'), '/?resultat=sent#demande');
+  const req = (await pool.query("SELECT id, lang FROM pickup_requests WHERE name = 'Fanny Photos'")).rows[0];
+  assert.equal(req.lang, 'en');
+  const photos = (await pool.query('SELECT id, mime, bytes FROM pickup_photos WHERE request_id = $1 ORDER BY id', [req.id])).rows;
+  assert.deepEqual(photos.map((p) => p.mime), ['image/jpeg', 'image/png']);
+  for (const p of photos) assert.ok(!p.bytes.includes('GPS') && !p.bytes.includes('Nom Prive'));
+
+  const anon = await fetch(`${baseUrl}/admin/photos/${photos[0].id}`, { headers: { 'X-Forwarded-For': nextIp() } });
+  assert.equal(anon.status, 401);
+  const img = await fetch(`${baseUrl}/admin/photos/${photos[0].id}`, { headers: { Authorization: ADMIN, 'X-Forwarded-For': nextIp() } });
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(img.headers.get('cache-control'), /no-store/);
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(photos[0].bytes));
+  const detail = await adminPage(`/admin/demandes/${req.id}`);
+  assert.match(detail.body, new RegExp(`/admin/photos/${photos[1].id}`));
+
+  const d = detail;
+  await post(`/admin/demandes/${req.id}/supprimer`, { csrf: d.csrf, confirm: '1' }, { cookie: d.cookie, ip: d.ip, auth: ADMIN });
+  assert.equal((await pool.query('SELECT 1 FROM pickup_photos WHERE request_id = $1', [req.id])).rowCount, 0);
+});
+
+test('photos refusées : faux type, trop nombreuses ou trop lourdes — rien enregistré', async () => {
+  const before = await count();
+  const cases = [
+    [['script.jpg', Buffer.from('<script>alert(1)</script>'), 'image/jpeg']],
+    [1, 2, 3, 4].map((i) => [`p${i}.jpg`, jpegWithExif(), 'image/jpeg']),
+    [['enorme.jpg', Buffer.concat([jpegWithExif(), Buffer.alloc(5 * 1024 * 1024)]), 'image/jpeg']],
+  ];
+  for (const photos of cases) {
+    const res = await multipartSubmit(valid(), photos);
+    assert.equal(res.headers.get('location'), '/?resultat=photo#demande');
+  }
+  assert.equal(await count(), before);
+  const page = await (await fetch(baseUrl + '/?resultat=photo&lang=es')).text();
+  assert.match(page, /Se rechazó una foto/);
+});
+
+test('formulaire sans photo en multipart (navigateur sans fichier choisi)', async () => {
+  const { cookie, token } = await openForm(nextIp());
+  const fd = new FormData();
+  fd.append('rdb_csrf', token);
+  for (const [k, v] of Object.entries({ ...valid(), rdb_name: 'Sans Photo' })) fd.append(k, v);
+  fd.append('rdb_photos', new Blob([]), '');
+  const res = await fetch(baseUrl + '/demande', { method: 'POST', body: fd, headers: { Cookie: cookie, 'X-Forwarded-For': nextIp() }, redirect: 'manual' });
+  assert.equal(res.headers.get('location'), '/?resultat=sent#demande');
+});
+
+test('inscription : désactivée tant qu’aucune offre n’est fournie (aucun rabais inventé)', async () => {
+  const page = await (await fetch(baseUrl + '/')).text();
+  assert.doesNotMatch(page, /rdb-signup/);
+  const res = await post('/inscription', { email: 'x@exemple.ca', consent: '1' });
+  assert.equal(res.status, 404);
+});
+
+test('inscription : pop-up traduit, une fois, puis plus jamais pour un inscrit; export et effacement', async () => {
+  const offer = { fr: 'Offre FR de test', en: 'Test EN offer', es: 'Oferta ES de prueba' };
+  const { srv, url } = await startApp({ signupOffer: offer });
+  try {
+    for (const [lang, text] of Object.entries(offer)) {
+      assert.ok((await (await fetch(`${url}/?lang=${lang}`)).text()).includes(text));
+    }
+    const res0 = await fetch(url + '/', { headers: { 'X-Forwarded-For': '198.51.100.7' } });
+    const cookie = res0.headers.getSetCookie().find((c) => c.startsWith('rdb_csrf=')).split(';')[0];
+    const html0 = await res0.text();
+    const token = /action="\/inscription"[\s\S]*?name="csrf" value="([^"]+)"/.exec(html0)[1];
+    const send = (body) => fetch(url + '/inscription', {
+      method: 'POST', redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie, 'X-Forwarded-For': '198.51.100.7' },
+      body: new URLSearchParams(body),
+    });
+    let res = await send({ csrf: token, email: 'nina@exemple.ca' });
+    assert.equal(res.headers.get('location'), '/?resultat=invalid#demande');
+    res = await send({ csrf: token, email: 'Nina@Exemple.ca', consent: '1', lang: 'es' });
+    assert.equal(res.headers.get('location'), '/?resultat=inscrit#demande');
+    const signed = res.headers.getSetCookie().find((c) => c.startsWith('rdb_inscrit=1'));
+    assert.ok(signed);
+    res = await send({ csrf: token, email: 'nina@exemple.ca', consent: '1' });
+    assert.equal((await pool.query("SELECT lang FROM signups WHERE email = 'nina@exemple.ca'")).rows[0].lang, 'es');
+    const after = await (await fetch(url + '/', { headers: { Cookie: 'rdb_inscrit=1' } })).text();
+    assert.doesNotMatch(after, /rdb-signup/);
+  } finally {
+    srv.close();
+  }
+  const p = await adminPage('/admin/confidentialite');
+  let res = await post('/admin/confidentialite/export', { csrf: p.csrf, email: 'nina@exemple.ca' }, { cookie: p.cookie, ip: p.ip, auth: ADMIN });
+  const j = await res.json();
+  assert.equal(j.inscriptions.length, 1);
+  assert.equal(j.responsable, 'Pierre Lévesque');
+  res = await post('/admin/confidentialite/effacer', { csrf: p.csrf, email: 'nina@exemple.ca', confirm: '1' }, { cookie: p.cookie, ip: p.ip, auth: ADMIN });
+  assert.equal(res.headers.get('location'), '/admin/confidentialite?efface=0&inscriptions=1');
+  assert.equal((await pool.query("SELECT 1 FROM signups WHERE email = 'nina@exemple.ca'")).rowCount, 0);
 });

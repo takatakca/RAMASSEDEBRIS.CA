@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { prepareValues, validate, todayIn, isEmail, cleanLine, cleanText } from '../src/validation.js';
 import { makeCsrfToken, checkCsrfToken, hashPassword, verifyPassword, FailureLimiter, parseCookies } from '../src/security.js';
 import { loadConfig } from '../src/config.js';
+import { sanitizeImage, detectImage } from '../src/images.js';
+import { fromAcceptLanguage, resolveLang, T } from '../src/i18n.js';
+import { jpegWithExif, pngWithText, webpWithExif } from './fixtures.js';
+
 
 const TODAY = '2026-12-05';
 const base = () => ({
@@ -110,4 +114,45 @@ test('configuration : échoue fermé et refuse MongoDB', () => {
   assert.throws(() => loadConfig({ DATABASE_URL: 'postgres://x/y', RDB_SECRET: 'x'.repeat(40), NODE_ENV: 'production' }), /PUBLIC_URL/);
   const c = loadConfig({ DATABASE_URL: 'postgres://x/y', RDB_SECRET: 'x'.repeat(40), PUBLIC_URL: 'https://ramassedebris.ca/' });
   assert.equal(c.publicUrl, 'https://ramassedebris.ca');
+});
+
+
+test('photos : métadonnées retirées, type vérifié par les octets', () => {
+  const j = sanitizeImage(jpegWithExif());
+  assert.equal(j.mime, 'image/jpeg');
+  assert.ok(!j.bytes.includes('GPS'));
+  assert.ok(!j.bytes.includes('commentaire-prive'));
+  assert.ok(j.bytes.includes('JFIF'));
+  assert.ok(j.bytes.includes('donnees-image-compressees'));
+  assert.deepEqual([...j.bytes.subarray(-2)], [0xff, 0xd9]);
+  const p = sanitizeImage(pngWithText());
+  assert.equal(p.mime, 'image/png');
+  assert.ok(!p.bytes.includes('Nom Prive') && !p.bytes.includes('GPS-secret'));
+  assert.ok(p.bytes.includes('IDAT') && p.bytes.includes('IEND'));
+  const w = sanitizeImage(webpWithExif());
+  assert.equal(w.mime, 'image/webp');
+  assert.ok(!w.bytes.includes('GPS-secret') && !w.bytes.includes('<xmp/>'));
+  assert.equal(w.bytes.readUInt32LE(4), w.bytes.length - 8);
+  assert.equal(w.bytes[20] & 0x0c, 0);
+  assert.equal(sanitizeImage(Buffer.from('<?php echo 1; ?>')), null);
+  assert.equal(sanitizeImage(Buffer.from('GIF89a....')), null);
+  assert.equal(sanitizeImage(jpegWithExif().subarray(0, 30)), null); // tronqué
+  assert.equal(sanitizeImage(Buffer.alloc(5 * 1024 * 1024 + 1, 0xff)), null);
+  assert.equal(detectImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), 'image/jpeg');
+});
+
+test('langue : navigateur par défaut, choix mémorisé prioritaire', () => {
+  assert.equal(fromAcceptLanguage('es-MX,es;q=0.9,en;q=0.8'), 'es');
+  assert.equal(fromAcceptLanguage('de-DE,en;q=0.5'), 'en');
+  assert.equal(fromAcceptLanguage('de-DE,it;q=0.5'), 'fr');
+  assert.equal(fromAcceptLanguage('fr;q=0.2,en;q=0.9'), 'en');
+  assert.equal(fromAcceptLanguage(''), 'fr');
+  assert.equal(resolveLang('es', 'en-US'), 'es');
+  assert.equal(resolveLang('xx', 'en-US'), 'en');
+});
+
+test('traductions : mêmes clés dans les 3 langues', () => {
+  const keys = (o, pre = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? keys(v, pre + k + '.') : [pre + k])).sort();
+  assert.deepEqual(keys(T.en), keys(T.fr));
+  assert.deepEqual(keys(T.es), keys(T.fr));
 });

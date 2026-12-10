@@ -18,23 +18,27 @@ export function createNotifier(smtp, publicUrl, transportOverride) {
         socketTimeout: 15000,
       })
     : null);
+  async function send(subject, line, path) {
+    if (!transport) return false;
+    try {
+      const info = await transport.sendMail({
+        from: smtp.from,
+        to: smtp.to,
+        subject,
+        text: `${line}\n\nConnectez-vous à l'administration pour la consulter et la traiter :\n${publicUrl}${path}\n`,
+      });
+      return Array.isArray(info.accepted) ? info.accepted.length > 0 : true;
+    } catch {
+      return false;
+    }
+  }
   return {
     configured: configured || Boolean(transportOverride),
-    async notifyNewRequest(id) {
-      if (!transport) return false;
-      try {
-        const info = await transport.sendMail({
-          from: smtp.from,
-          to: smtp.to,
-          subject: `Nouvelle demande de ramassage #${id}`,
-          text: `Nouvelle demande de ramassage #${id}\n\n`
-            + `Connectez-vous à l'administration pour consulter et traiter la demande :\n`
-            + `${publicUrl}/admin/demandes/${id}\n`,
-        });
-        return Array.isArray(info.accepted) ? info.accepted.length > 0 : true;
-      } catch {
-        return false;
-      }
+    notifyNewRequest(id) {
+      return send(`Nouvelle demande de ramassage #${id}`, `Nouvelle demande de ramassage #${id}`, `/admin/demandes/${id}`);
+    },
+    notifyPrivacyRequest(id) {
+      return send(`Demande Loi 25 #${id} (délai 30 jours)`, `Nouvelle demande d'exercice des droits #${id} — réponse requise dans les 30 jours`, '/admin/droits');
     },
   };
 }
