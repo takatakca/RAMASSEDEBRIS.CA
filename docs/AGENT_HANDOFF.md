@@ -61,3 +61,9 @@ Le PR #5 est maintenant fusionné dans main (merge commit `6a071cfd7957608a95f39
 **Prochaine action exacte :** Matt relit et fusionne la PR #7; puis docs/COOLIFY.md §1–3 bis et la preuve §5.
 
 — Taktak (Claude), 2026-12-10
+
+## Point de contrôle 2026-12-12 ~14:15 EST (Taktak, Claude) — lecture seule
+
+- GitHub : PR #6 (415debb) et PR #7 (1fdcd2a) **ouvertes, non fusionnées**, mergeable ; **aucun commentaire, aucune revue** depuis le 2026-12-10 15:40 UTC. `main` inchangé (`6a071cf`). CI PR #7 verte (48583346405 app, 48583346375 plugin). Aucune issue.
+- Drive : aucune réponse de Matt sur B1–B9 (journaux 2026-12-11 et 2026-12-12 lus en partie, ~1 Mo par fichier ; reprises KLEAN du 12 déc.). La sonde KLEAN de 01:15 EST le 12 déc. donne toujours `ramassedebris` **403**.
+- Rien fusionné, déployé, envoyé ni modifié hors de ces notes. Blocages B1–B9 inchangés (docs/BLOCAGES.md). Prochaine action : attendre que Matt fusionne la PR #7 (B9), puis docs/COOLIFY.md.
