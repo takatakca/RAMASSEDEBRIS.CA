@@ -67,3 +67,10 @@ Le PR #5 est maintenant fusionné dans main (merge commit `6a071cfd7957608a95f39
 - GitHub : PR #6 (415debb) et PR #7 (1fdcd2a) **ouvertes, non fusionnées**, mergeable ; **aucun commentaire, aucune revue** depuis le 2026-12-10 15:40 UTC. `main` inchangé (`6a071cf`). CI PR #7 verte (48583346405 app, 48583346375 plugin). Aucune issue.
 - Drive : aucune réponse de Matt sur B1–B9 (journaux 2026-12-11 et 2026-12-12 lus en partie, ~1 Mo par fichier ; reprises KLEAN du 12 déc.). La sonde KLEAN de 01:15 EST le 12 déc. donne toujours `ramassedebris` **403**.
 - Rien fusionné, déployé, envoyé ni modifié hors de ces notes. Blocages B1–B9 inchangés (docs/BLOCAGES.md). Prochaine action : attendre que Matt fusionne la PR #7 (B9), puis docs/COOLIFY.md.
+
+## Point de contrôle 2026-12-13 ~02:15 EST (Taktak, Claude) — rien de changé
+
+- GitHub : PR #6 (415debb) et PR #7 (ada2e7d) ouvertes, 0 commentaire, 0 revue ; `main` = `6a071cf` ; aucune issue ni PR mise à jour depuis le 2026-12-13 01:00 EST ; CI PR #7 verte (49014084535, 49014084392).
+- Site : `https://ramassedebris.ca/healthz` non lisible (erreur côté site) — pas en ligne.
+- Drive : aucune réponse de Matt sur B1–B9 (fichier maître et journal du 2026-12-13 lus en entier ; journal du 2026-12-12 lu en entier à la passe précédente). La ligne RAMASSEDEBRIS.CA du fichier maître est périmée (« accès WordPress/hébergement requis (issues #1-3) ») ; ce fichier n'est pas modifiable par l'agent : correction manuelle à faire.
+- Rien fusionné, déployé, envoyé ni changé hors de cette note. Attente : B9 (fusion PR #7) puis B1–B8.
