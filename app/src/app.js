@@ -112,6 +112,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     const ts = now().getTime();
     const body = views.homePage({
       lang: l.lang,
+      publicUrl: config.publicUrl,
       csrf: makeCsrfToken(config.secret, c.id, 'demande', ts),
       signupCsrf: makeCsrfToken(config.secret, c.id, 'inscription', ts),
       result: url.searchParams.get('resultat') || '',
@@ -172,6 +173,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     const l = language(req, url);
     const body = views.privacyPage({
       lang: l.lang,
+      publicUrl: config.publicUrl,
       csrf: makeCsrfToken(config.secret, c.id, 'droits', now().getTime()),
       officer: config.privacyOfficer,
       contact: config.privacyContact,
@@ -385,6 +387,16 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
       lang = language(req, null).lang;
+      if (req.method === 'GET' && p === '/sitemap.xml') {
+        const urls = ['/', '/confidentialite'].flatMap((pathname) =>
+          LANGS.map((l) => `<url><loc>${views.esc(views.publicPageUrl(config.publicUrl, pathname, l))}</loc></url>`)).join('');
+        return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`,
+          { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      }
+      if (req.method === 'GET' && p === '/robots.txt') {
+        return send(res, 200, `User-agent: *\nDisallow: /admin\nSitemap: ${views.publicPageUrl(config.publicUrl, '/sitemap.xml')}\n`,
+          { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      }
       if (req.method === 'GET' && STATIC[p]) return await serveStatic(res, p);
       if (p === '/healthz') return await health(res);
       if (req.method === 'GET' && p === '/') return await home(req, res, url);

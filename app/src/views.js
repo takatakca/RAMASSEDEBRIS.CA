@@ -8,8 +8,18 @@ const PHONE = '514 825-2825';
 const PHONE_TEL = '+15148252825';
 const EMAIL = 'ramassedebris.ca@gmail.com';
 
-function layout({ lang = 'fr', title, body, admin = false, description = '', path = '/' }) {
-  const alternates = admin ? '' : LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(path)}?lang=${l}">`).join('');
+export function publicPageUrl(publicUrl, pathname, lang) {
+  const url = new URL(pathname, publicUrl);
+  if (lang) url.searchParams.set('lang', lang);
+  return url.href;
+}
+
+function layout({ lang = 'fr', title, body, admin = false, description = '', path = '/', publicUrl = 'https://ramassedebris.ca' }) {
+  const alternates = admin ? '' : [
+    `<link rel="canonical" href="${esc(publicPageUrl(publicUrl, path, lang))}">`,
+    ...LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${esc(publicPageUrl(publicUrl, path, l))}">`),
+    `<link rel="alternate" hreflang="x-default" href="${esc(publicPageUrl(publicUrl, path, 'fr'))}">`,
+  ].join('');
   return `<!doctype html>
 <html lang="${HTML_LANG[lang] || 'fr-CA'}">
 <head>
@@ -87,7 +97,7 @@ function signupDialog(lang, offer, csrf) {
 const options = (map, placeholder) => `<option value="">${esc(placeholder)}</option>`
   + Object.entries(map).map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
 
-export function homePage({ lang, csrf, signupCsrf, result, today, offer, signedUp }) {
+export function homePage({ lang, csrf, signupCsrf, result, today, offer, signedUp, publicUrl }) {
   const t = T[lang];
   const msgKey = Object.hasOwn(t.msg, result) && result !== 'droits' ? result : '';
   const ok = msgKey === 'sent' || msgKey === 'inscrit';
@@ -153,7 +163,7 @@ ${header(lang, '/')}
 ${footer(lang)}
 ${helpBubble(lang)}
 ${signedUp ? '' : signupDialog(lang, offer, signupCsrf)}`;
-  return layout({ lang, title: t.title, description: t.description, body, path: '/' });
+  return layout({ lang, title: t.title, description: t.description, body, path: '/', publicUrl });
 }
 
 // ---------- politique de confidentialité (Loi 25) ----------
@@ -212,7 +222,7 @@ const POLICY = {
   }),
 };
 
-export function privacyPage({ lang, csrf, officer, contact, result }) {
+export function privacyPage({ lang, csrf, officer, contact, result, publicUrl }) {
   const t = T[lang];
   const p = POLICY[lang]({ officer, contact: contact || `${EMAIL} · ${PHONE}` });
   const msg = result === 'droits' ? ['success', t.msg.droits]
@@ -245,7 +255,7 @@ ${p.sections.map(([h, txt]) => `<h2>${esc(h)}</h2>\n<p>${esc(txt)}</p>`).join('\
 </main>
 ${footer(lang)}
 ${helpBubble(lang)}`;
-  return layout({ lang, title: `${p.title} — Ramasse Débris Montréal`, body, path: '/confidentialite' });
+  return layout({ lang, title: `${p.title} — Ramasse Débris Montréal`, body, path: '/confidentialite', publicUrl });
 }
 
 export const PRIVACY_KINDS_FR = { acces: 'Accès', rectification: 'Rectification', suppression: 'Suppression', retrait: 'Retrait du consentement' };

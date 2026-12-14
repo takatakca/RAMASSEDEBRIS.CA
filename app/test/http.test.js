@@ -97,6 +97,29 @@ test('page publique : en-têtes de sécurité, aucune mention WordPress', async 
   assert.doesNotMatch(body, /wordpress/i);
 });
 
+test('SEO : URLs canoniques explicites par langue et sitemap public seulement', async () => {
+  for (const pathname of ['/', '/confidentialite']) {
+    for (const lang of ['fr', 'en', 'es']) {
+      const res = await fetch(baseUrl + pathname + '?lang=' + lang + '&resultat=invalid', { headers: { 'X-Forwarded-Host': 'untrusted.example' } });
+      assert.equal(res.status, 200);
+      const body = await res.text();
+      assert.ok(body.includes('<link rel="canonical" href="https://ramassedebris.test' + pathname + '?lang=' + lang + '">'));
+      assert.ok(body.includes('hreflang="x-default"'));
+      assert.ok(!body.includes('untrusted.example'));
+    }
+  }
+  const sitemap = await fetch(baseUrl + '/sitemap.xml');
+  assert.equal(sitemap.status, 200);
+  assert.match(sitemap.headers.get('content-type'), /application\/xml/);
+  const xml = await sitemap.text();
+  assert.equal((xml.match(/<loc>/g) || []).length, 6);
+  assert.ok(xml.includes('https://ramassedebris.test/confidentialite?lang=es'));
+  assert.ok(!xml.includes('/admin'));
+  const robots = await (await fetch(baseUrl + '/robots.txt')).text();
+  assert.match(robots, /Disallow: \/admin/);
+  assert.ok(robots.includes('Sitemap: https://ramassedebris.test/sitemap.xml'));
+});
+
 test('healthz : base vérifiée', async () => {
   const res = await fetch(baseUrl + '/healthz');
   assert.equal(res.status, 200);
