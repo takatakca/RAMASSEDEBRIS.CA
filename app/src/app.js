@@ -94,6 +94,16 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     return all.length === 1 ? all[0] : null;
   };
 
+  // A persisted request must not be reported as failed solely because notification bookkeeping failed.
+  async function markNotificationBestEffort(id, notify, mark) {
+    try {
+      const sent = await notify(id);
+      await mark(pool, id, sent);
+    } catch (err) {
+      console.error('notification non confirmée', err.code || 'unknown');
+    }
+  }
+
   // ---------- public ----------
 
   async function home(req, res, url) {
@@ -145,6 +155,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     }
     const lang = LANGS.includes(params.get('rdb_lang')) ? params.get('rdb_lang') : 'fr';
 
+    if (!await repo.reserveAttempt(pool, ipHash, 'demande', config.rateLimitPerHour)) return back('limited');
     let id;
     try {
       id = await repo.insertRequest(pool, values, photos, lang);
@@ -152,9 +163,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
       console.error('insertion échouée', err.code || err.message);
       return back('error');
     }
-    await repo.recordAttempt(pool, ipHash, 'demande');
-    const sent = await notifier.notifyNewRequest(id);
-    await repo.setNotificationSent(pool, id, sent);
+    await markNotificationBestEffort(id, (value) => notifier.notifyNewRequest(value), repo.setNotificationSent);
     return back('sent');
   }
 
@@ -194,6 +203,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     if (r.name.length < 2 || r.name.length > 100 || !contactOk || !PRIVACY_KINDS.includes(r.kind) || [...r.details].length > 1000) {
       return back('invalid');
     }
+    if (!await repo.reserveAttempt(pool, ipHash, 'droits', config.rateLimitPerHour)) return back('limited');
     let id;
     try {
       id = await repo.insertPrivacyRequest(pool, r);
@@ -201,8 +211,7 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
       console.error('demande de droits échouée', err.code || err.message);
       return back('error');
     }
-    await repo.recordAttempt(pool, ipHash, 'droits');
-    await repo.setPrivacyNotificationSent(pool, id, await notifier.notifyPrivacyRequest(id));
+    await markNotificationBestEffort(id, (value) => notifier.notifyPrivacyRequest(value), repo.setPrivacyNotificationSent);
     return back('droits');
   }
 
@@ -223,8 +232,8 @@ export function createApp({ pool, config, notifier, now = () => new Date() }) {
     const email = (one(params, 'email') || '').trim().toLowerCase();
     if (!isEmail(email) || one(params, 'consent') !== '1') return back('invalid');
     const lang = LANGS.includes(params.get('lang')) ? params.get('lang') : 'fr';
+    if (!await repo.reserveAttempt(pool, ipHash, 'inscription', config.rateLimitPerHour)) return back('limited');
     await repo.insertSignup(pool, email, lang);
-    await repo.recordAttempt(pool, ipHash, 'inscription');
     return back('inscrit', { 'Set-Cookie': `${SIGNED_COOKIE}=1; ${cookieAttrs(31536000)}` });
   }
 

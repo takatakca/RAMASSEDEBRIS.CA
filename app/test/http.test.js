@@ -182,6 +182,18 @@ test('limite : 5 demandes par IP et par heure', async () => {
   assert.ok(!stored.includes('203.0.113'));
 });
 
+test('limite concurrente : 12 demandes valides, seulement 5 acceptées et persistées', async () => {
+  const ip = nextIp();
+  const before = await count();
+  const { cookie, token } = await openForm(ip);
+  const responses = await Promise.all(Array.from({ length: 12 }, () =>
+    post('/demande', { rdb_csrf: token, ...valid() }, { cookie, ip })));
+  const locations = responses.map((res) => res.headers.get('location'));
+  assert.equal(locations.filter((v) => v === '/?resultat=sent#demande').length, 5);
+  assert.equal(locations.filter((v) => v === '/?resultat=limited#demande').length, 7);
+  assert.equal(await count(), before + 5);
+});
+
 test('échec SMTP : demande conservée, alerte marquée non envoyée et signalée en admin', async () => {
   smtpFails = true;
   try {

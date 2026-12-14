@@ -14,6 +14,28 @@ export async function recordAttempt(pool, ipHash, kind = 'demande') {
   await pool.query('INSERT INTO rate_events (ip_hash, kind) VALUES ($1, $2)', [ipHash, kind]);
 }
 
+/** Reserve one validated attempt atomically across app replicas. Failed writes still consume quota. */
+export async function reserveAttempt(pool, ipHash, kind, limit) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 0))", [ipHash, kind]);
+    const n = await countRecentAttempts(client, ipHash, kind);
+    if (n >= limit) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await recordAttempt(client, ipHash, kind);
+    await client.query('COMMIT');
+    return true;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 /** Demande + photos dans une seule transaction (tout ou rien). */
 export async function insertRequest(pool, v, photos = [], lang = 'fr') {
   const client = await pool.connect();
