@@ -10,6 +10,7 @@ import { hashPassword } from '../src/security.js';
 import { loadConfig } from '../src/config.js';
 import { purgeExpired } from '../src/repo.js';
 import { jpegWithExif, pngWithText } from './fixtures.js';
+import { assertHealth } from './verify-health.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 if (!DB) throw new Error('TEST_DATABASE_URL requis (PostgreSQL jetable).');
@@ -18,12 +19,13 @@ if (!/test|ci/i.test(new URL(DB).pathname)) throw new Error('Refus : le nom de l
 let pool, server, baseUrl, outbox, smtpFails;
 const ADMIN_PASS = 'mot-de-passe-de-test-long';
 const NOW = new Date('2026-12-05T15:00:00Z');
+const TEST_SHA = 'a'.repeat(40);
 let ipCounter = 0;
 const nextIp = () => `203.0.113.${++ipCounter}`;
 
 async function startApp(overrides = {}, port = 0) {
   const config = {
-    ...loadConfig({ DATABASE_URL: DB, RDB_SECRET: 't'.repeat(40), PUBLIC_URL: 'https://ramassedebris.test', RDB_TRUST_PROXY: '1' }),
+    ...loadConfig({ DATABASE_URL: DB, RDB_SECRET: 't'.repeat(40), PUBLIC_URL: 'https://ramassedebris.test', RDB_TRUST_PROXY: '1', SOURCE_COMMIT: TEST_SHA }),
     admin: { user: 'matt', passwordHash: await hashPassword(ADMIN_PASS) },
     ...overrides,
   };
@@ -120,12 +122,9 @@ test('SEO : URLs canoniques explicites par langue et sitemap public seulement', 
   assert.ok(robots.includes('Sitemap: https://ramassedebris.test/sitemap.xml'));
 });
 
-test('healthz : base vérifiée', async () => {
-  const res = await fetch(baseUrl + '/healthz');
-  assert.equal(res.status, 200);
-  const j = await res.json();
-  assert.equal(j.db, 'ok');
-  assert.equal(j.service, 'ramassedebris');
+test('healthz : service, base et révision exacte, sans cache ni redirection', async () => {
+  const res = await fetch(baseUrl + '/healthz', { redirect: 'error' });
+  await assertHealth(res, TEST_SHA);
 });
 
 test('demande valide : enregistrée, alerte sans donnée client, PRG 303', async () => {
