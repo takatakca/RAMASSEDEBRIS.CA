@@ -1,5 +1,14 @@
 # AGENT HANDOFF — RAMASSEDEBRIS.CA
 
+## 2026-12-29 — Reprise de l’audit CI, issue #9
+
+Signé Codex, relais Taktak. Sur `e7d9403cbe5442714833324d21713f12040d9e66`, le relevé interrompu par HTTP 429 a pu être repris. Aucune PR ouverte avant ce lot. La PR #7 est intégrée. Les issues #8 et #9 restent ouvertes.
+
+- [Application](https://github.com/takatakca/RAMASSEDEBRIS.CA/actions/runs/49675900240) et [archive](https://github.com/takatakca/RAMASSEDEBRIS.CA/actions/runs/49675900268) réussies sur cette base. Le journal de l’application indique 44/44 tests. Reproduction locale sur Node 22 et PostgreSQL 16 jetable, 44/44.
+- Le contrôle Docker acceptait une réponse contenant le texte `"db":"ok"` même si le service ou le SHA était incorrect. La branche vérifie le SHA Git extrait puis la réponse JSON du conteneur local. La révision est injectée au démarrage. Ce test ne prouve pas la version publique.
+- Avant envoi, 47/47 tests sur base neuve, refus d’un mauvais SHA, administration désactivée à 503. Relevé de tête dans la note signée de la PR. Aucun changement du service, des données réelles, de l’interface ou de l’extension archivée.
+- L’issue #8 conserve les dépendances B1 à B6. Le 403 consigné dans l’audit n’a pas été revérifié. Aucune mise en ligne ni sonde de production dans ce lot.
+
 **Date de relève :** 2026-12-05 (Taktak)
 **Dépôt :** takatakca/RAMASSEDEBRIS.CA — branche de publication : `main`
 **Point de départ vérifié :** `main` 453f509 (merge PR #4, 2026-11-14), CI 43621895046 SUCCESS, déploiement WordPress 43621969291 SKIPPED. Issues #1–#3 fermées « not planned » le 2026-11-29. Aucune PR ouverte.

@@ -11,6 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     services:
       postgres:
         image: postgres:16
@@ -27,6 +29,11 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Confirm the exact source revision
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -45,9 +52,12 @@ jobs:
           docker run -d --name rdb --network host \
             -e DATABASE_URL=postgres://rdb:ci-only-password@127.0.0.1:5432/rdb_ci \
             -e RDB_SECRET=ci-only-secret-0123456789abcdef0123456789 \
-            -e PUBLIC_URL=http://127.0.0.1:3000 -e PORT=3000 -e SOURCE_COMMIT=${{ github.sha }} \
+            -e PUBLIC_URL=http://127.0.0.1:3000 -e PORT=3000 -e SOURCE_COMMIT="$EXPECTED_SHA" \
             rdb-app:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:3000/healthz | grep '"db":"ok"'
+          for i in $(seq 1 30); do
+            if curl --max-time 2 -fsS -o /dev/null http://127.0.0.1:3000/healthz; then break; fi
+            sleep 1
+          done
+          node test/verify-health.js "$EXPECTED_SHA"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/admin)" = 503
           docker logs rdb
